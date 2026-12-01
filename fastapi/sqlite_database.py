@@ -23,22 +23,36 @@ def criar_banco(recriar: bool = False):
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL
+                                             id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                             username TEXT NOT NULL UNIQUE,
+                                             password_hash TEXT NOT NULL,
+                                             role TEXT NOT NULL DEFAULT 'user'
         )
         """
     )
 
+    # Atualiza bancos existentes sem apagar os dados
+    colunas = cursor.execute(
+        "PRAGMA table_info(users)"
+    ).fetchall()
+
+    if not any(coluna[1] == "role" for coluna in colunas):
+        cursor.execute(
+            """
+            ALTER TABLE users
+                ADD COLUMN role TEXT NOT NULL DEFAULT 'user'
+            """
+        )
+
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS predictions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            texto TEXT NOT NULL,
-            intencao TEXT NOT NULL,
-            owner_id INTEGER NOT NULL,
-            FOREIGN KEY (owner_id) REFERENCES users (id)
-        )
+                                                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                                   texto TEXT NOT NULL,
+                                                   intencao TEXT NOT NULL,
+                                                   owner_id INTEGER NOT NULL,
+                                                   FOREIGN KEY (owner_id) REFERENCES users (id)
+            )
         """
     )
 

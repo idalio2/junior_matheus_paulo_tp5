@@ -100,3 +100,15 @@ def validar_token(
         raise erro_credenciais
 
     return usuario
+
+def exigir_admin(
+        usuario: Annotated[Usuario, Depends(validar_token)]
+) -> Usuario:
+
+    if usuario.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Acesso restrito a administradores"
+        )
+
+    return usuario

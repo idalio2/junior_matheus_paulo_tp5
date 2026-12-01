@@ -7,40 +7,50 @@ def popular_banco(conexao: sqlite3.Connection):
     cursor = conexao.cursor()
 
     usuarios = [
-        (1, "admin", gerar_hash_senha("infnet")),
-        (2, "usuario2", gerar_hash_senha("teste123")),
+        ("admin", gerar_hash_senha("infnet"), "admin"),
+        ("usuario2", gerar_hash_senha("teste123"), "user"),
+        ("usuario3", gerar_hash_senha("teste456"), "user"),
     ]
 
     cursor.executemany(
         """
-        INSERT INTO users (id, username, password_hash)
+        INSERT INTO users (username, password_hash, role)
         VALUES (?, ?, ?)
-        ON CONFLICT(username) DO UPDATE SET password_hash=excluded.password_hash
+            ON CONFLICT(username) DO UPDATE SET
+            password_hash=excluded.password_hash,
+                                         role=excluded.role
         """,
         usuarios,
     )
 
     predictions = [
-        (1, "Quero meu dinheiro de volta", "Refund request", 1),
-        (2, "Meu produto ainda não chegou", "Product inquiry", 2),
+        ("Quero meu dinheiro de volta", "Refund request", "admin"),
+        ("Meu produto ainda não chegou", "Product inquiry", "usuario2"),
+        ("Preciso de suporte técnico", "Technical issue", "usuario3"),
     ]
 
-    cursor.executemany(
-        """
-        INSERT OR IGNORE INTO predictions (id, texto, intencao, owner_id)
-        VALUES (?, ?, ?, ?)
-        """,
-        predictions,
-    )
+    for texto, intencao, username in predictions:
+        cursor.execute(
+            "SELECT id FROM users WHERE username = ?",
+            (username,)
+        )
+
+        owner_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            """
+            INSERT INTO predictions (texto, intencao, owner_id)
+            SELECT ?, ?, ?
+                WHERE NOT EXISTS (
+                SELECT 1 FROM predictions
+                WHERE texto = ? AND owner_id = ?
+            )
+            """,
+            (texto, intencao, owner_id, texto, owner_id)
+        )
 
 
 if __name__ == "__main__":
-    from sqlite_database import DATABASE_PATH
+    from sqlite_database import criar_banco
 
-    conexao = sqlite3.connect(DATABASE_PATH)
-    conexao.execute("PRAGMA foreign_keys=ON")
-    popular_banco(conexao)
-    conexao.commit()
-    conexao.close()
-
-    print(f"Banco populado em: {DATABASE_PATH}")
+    criar_banco()
