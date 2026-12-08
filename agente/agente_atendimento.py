@@ -1,15 +1,27 @@
+
 import asyncio
 import os
 import requests
 
 from getpass import getpass
-from agents import Agent, Runner, function_tool
+from agents import Agent, Runner, function_tool, ModelSettings
+from pydantic import BaseModel, Field
 
 URL_API = "http://127.0.0.1:8000"
 
 token_jwt = None
 
 
+# Modelo Pydantic para entrada da ferramenta
+class EntradaClassificacao(BaseModel):
+    texto: str = Field(
+        min_length=1,
+        max_length=5000,
+        description="Mensagem do cliente para classificação"
+    )
+
+
+# Autenticação na API
 def autenticar():
     usuario = input("Usuário da API: ")
     senha = getpass("Senha da API: ")
@@ -28,14 +40,15 @@ def autenticar():
     return resposta.json()["access_token"]
 
 
+# Ferramenta de classificação com Pydantic
 @function_tool
-def classificar_intencao(texto: str) -> str:
+def classificar_intencao(entrada: EntradaClassificacao) -> str:
     """Classifica a intenção da mensagem do cliente
     utilizando a API FastAPI."""
 
     resposta = requests.post(
         f"{URL_API}/classify",
-        json={"texto": texto},
+        json=entrada.model_dump(),
         headers={
             "Authorization": f"Bearer {token_jwt}"
         },
@@ -53,6 +66,7 @@ def classificar_intencao(texto: str) -> str:
     return resposta.text
 
 
+# Agente com comportamento padrão
 agente = Agent(
     name="Agente de Atendimento",
     instructions="""
@@ -84,6 +98,23 @@ agente = Agent(
 )
 
 
+# Agente que encerra após executar a primeira ferramenta
+agente_stop = agente.clone(
+    name="Agente Stop On First Tool",
+    tool_use_behavior="stop_on_first_tool"
+)
+
+
+# Agente com uso obrigatório da ferramenta de classificação
+agente_forcado = agente.clone(
+    name="Agente Tool Choice",
+    model_settings=ModelSettings(
+        tool_choice="classificar_intencao"
+    ),
+    reset_tool_choice=True
+)
+
+
 async def main():
     global token_jwt
 
@@ -94,13 +125,16 @@ async def main():
     token_jwt = autenticar()
 
     print("\nAutenticação JWT realizada com sucesso!")
-    print("\n=== Agente de Atendimento ===")
+    print("\n=== Agente de Atendimento - TP5 ===")
 
     mensagens = [
         "I would like to cancel my subscription.",
         "Will I receive a refund after cancellation?",
         "How can I contact technical support?"
     ]
+
+    # Cenário 1: comportamento padrão
+    print("\n=== CENÁRIO 1 - COMPORTAMENTO PADRÃO ===")
 
     historico = []
 
@@ -122,6 +156,62 @@ async def main():
         print(f"\nAgente: {resultado.final_output}")
 
         historico = resultado.to_input_list()
+
+    # Cenário 2: stop_on_first_tool
+    print("\n=== CENÁRIO 2 - STOP_ON_FIRST_TOOL ===")
+
+    mensagem = mensagens[0]
+
+    print(f"Cliente: {mensagem}")
+
+    resultado = await Runner.run(
+        agente_stop,
+        input=mensagem
+    )
+
+    print(f"\nSaída final: {resultado.final_output}")
+
+    # Cenário 3A: sem uso obrigatório da ferramenta
+    mensagem = "Hello, how are you?"
+
+    print("\n=== CENÁRIO 3A - SEM TOOL_CHOICE FORÇADO ===")
+    print(f"Cliente: {mensagem}")
+
+    agente_auto = agente.clone(
+        name="Agente Tool Choice Automático",
+        instructions=(
+            "Você é um agente de atendimento ao cliente. "
+            "Responda no mesmo idioma do cliente e utilize "
+            "a ferramenta de classificação apenas quando necessário. "
+            "Não invente informações sobre a empresa nem afirme "
+            "ter realizado operações que não executou."
+        ),
+        model_settings=ModelSettings(
+            tool_choice="auto"
+        )
+    )
+
+    resultado = await Runner.run(
+        agente_auto,
+        input=mensagem
+    )
+
+    print(f"\nSaída final: {resultado.final_output}")
+
+    # Cenário 3B: uso obrigatório da ferramenta
+    print("\n=== CENÁRIO 3B - COM TOOL_CHOICE FORÇADO ===")
+    print(f"Cliente: {mensagem}")
+
+    agente_teste_forcado = agente_forcado.clone(
+        instructions=agente_auto.instructions
+    )
+
+    resultado = await Runner.run(
+        agente_teste_forcado,
+        input=mensagem
+    )
+
+    print(f"\nSaída final: {resultado.final_output}")
 
 
 if __name__ == "__main__":

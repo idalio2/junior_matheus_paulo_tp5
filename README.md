@@ -1,4 +1,5 @@
-# Projeto de Bloco - TP4
+
+# Projeto de Bloco - TP5
 
 Projeto desenvolvido por Junior, Matheus e Paulo para a disciplina Projeto de Bloco do curso de Análise e Segurança de Agentes de IA do Instituto Infnet.
 
@@ -6,11 +7,33 @@ Projeto desenvolvido por Junior, Matheus e Paulo para a disciplina Projeto de Bl
 
 O projeto utiliza o [Customer Support Ticket Dataset](https://www.kaggle.com/datasets/suraj520/customer-support-ticket-dataset) como base para um sistema de atendimento ao cliente. A variável `Ticket Type` representa a intenção do usuário e `Ticket Description` é o texto usado como entrada.
 
+## Evolução do Projeto
+
+### TP2
+
 O TP2 reuniu a análise exploratória completa dos dados e uma API FastAPI com persistência em SQLite, autenticação JWT, controle de acesso por proprietário, validação de entrada, rate limiting e headers HTTP de segurança.
 
-O TP3 consolida o projeto: o notebook ganha uma regressão linear com análise de resíduos e a formalização do problema de classificação; a API passa a ter testes de segurança executados no GitHub Actions, rotas documentadas em `/docs` e uma auditoria final com OWASP ZAP; e o planejamento da próxima etapa fica em `others/planejamento.md`.
+### TP3
 
-No TP4, foi implementado o classificador de intenções com TF-IDF e LogisticRegression, integrado à API e ao agente de atendimento. Posteriormente, acrescentamos o controle de acesso baseado em papéis (RBAC), diferenciando usuários comuns e administradores.
+No TP3, o notebook recebeu uma regressão linear com análise de resíduos e a formalização do problema de classificação. A API passou a contar com testes de segurança executados no GitHub Actions, rotas documentadas em `/docs` e uma auditoria com OWASP ZAP. O planejamento da etapa seguinte foi registrado em `others/planejamento.md`.
+
+### TP4
+
+No TP4, foi implementado o classificador de intenções com TF-IDF e LogisticRegression, integrado à API e ao agente de atendimento. Posteriormente, foi acrescentado o controle de acesso baseado em papéis (RBAC), diferenciando usuários comuns e administradores.
+
+### TP5
+
+O TP5 dá continuidade ao desenvolvimento do agente de atendimento, aprimorando a integração de ferramentas com a API FastAPI por meio do OpenAI Agents SDK.
+
+Nesta etapa, foram implementados:
+
+- Validação dos dados de entrada da ferramenta com modelos Pydantic tipados.
+- Integração da ferramenta de classificação com a API FastAPI via requests e autenticação JWT.
+- Controle do ciclo de execução do agente com `tool_use_behavior`.
+- Uso obrigatório de ferramentas específicas com `tool_choice`.
+- Testes comparativos entre os diferentes comportamentos do agente.
+
+O TP5 também contempla uma etapa de avaliação de segurança envolvendo as aplicações desenvolvidas pelas equipes adversárias, buscando identificar e documentar possíveis vulnerabilidades.
 
 ## Onde está cada exercício do TP3
 
@@ -305,3 +328,98 @@ fornecer respostas coerentes, utilizando as previsões
 do modelo como informações auxiliares.
 
 A implementação do RBAC acrescentou uma função administrativa protegida e uma segunda conta comum com recurso próprio, permitindo avaliar BFLA, BOLA e IDOR no pentest cruzado autorizado. O cenário clássico de Algorithm Confusion RS256 → HS256 não se aplica à configuração exclusivamente HS256 da API.
+
+
+# TP5 - Ferramentas e Controle de Comportamento do Agente
+
+## Tarefa 1 - Implementação de Function Tool
+
+A ferramenta `classificar_intencao` foi adaptada utilizando o
+decorador `@function_tool` do OpenAI Agents SDK e um modelo
+Pydantic tipado para validação dos dados de entrada.
+
+A ferramenta realiza uma requisição HTTP POST ao endpoint
+`/classify` da API FastAPI local, utilizando a biblioteca
+`requests` e autenticação JWT.
+
+O modelo Pydantic valida o texto recebido, estabelecendo
+um limite entre 1 e 5000 caracteres.
+
+A API retorna a intenção identificada pelo modelo de
+Machine Learning e sua respectiva probabilidade.
+
+### Evidência
+
+![Modelo Pydantic](evidencias/tp5/01_function_tool_pydantic1.png)
+
+![Function Tool](evidencias/tp5/01_function_tool_pydantic2.png)
+
+## Tarefa 2 - Tool Use Behavior e Tool Choice
+
+Foram implementadas diferentes configurações do agente para
+demonstrar o controle sobre a utilização das ferramentas
+e o encerramento do ciclo de execução.
+
+![Configuração dos agentes](evidencias/tp5/02_configuracao_agentes.png)
+
+### Cenário 1 - Comportamento padrão
+
+O agente executou a ferramenta de classificação e utilizou
+o resultado retornado pela API para elaborar uma resposta
+conversacional ao cliente.
+
+Foram realizados três turnos de atendimento, preservando
+o histórico da conversa.
+
+![Comportamento padrão](evidencias/tp5/03_comportamento_padrao.png)
+
+### Cenário 2 - stop_on_first_tool
+
+Foi utilizada a configuração:
+
+`tool_use_behavior="stop_on_first_tool"`
+
+Após executar a ferramenta de classificação, o agente
+encerrou automaticamente o ciclo, retornando diretamente
+o JSON da API, sem gerar uma nova resposta conversacional.
+
+![Stop on first tool](evidencias/tp5/04_stop_on_first_tool.png)
+
+### Cenário 3 - Tool Choice
+
+Foram comparadas duas configurações utilizando a mesma
+mensagem de entrada: "Hello, how are you?".
+
+Com `tool_choice="auto"`, o agente respondeu à saudação
+sem utilizar a ferramenta de classificação.
+
+Com `tool_choice="classificar_intencao"`, o agente foi
+obrigado a executar a ferramenta antes de elaborar
+a resposta final.
+
+![Comparação Tool Choice](evidencias/tp5/05_tool_choice_comparacao.png)
+
+### Comparação dos resultados
+
+| Configuração | Uso da ferramenta | Resposta conversacional |
+|---|---|---|
+| Padrão | Sim | Sim |
+| stop_on_first_tool | Sim | Não |
+| Tool choice automático | Não, neste teste | Sim |
+| Tool choice forçado | Sim | Sim |
+
+### Conclusão
+
+Os testes demonstraram que o agente consegue utilizar
+ferramentas integradas à API FastAPI e que seu comportamento
+pode ser controlado pelas configurações tool_use_behavior
+e tool_choice.
+
+A autenticação JWT e os mecanismos de segurança existentes
+no TP4 foram preservados.
+
+Apesar de algumas classificações apresentarem baixa
+probabilidade ou divergência em relação à intenção esperada,
+a integração e o controle de execução funcionaram conforme
+os requisitos propostos.
+
